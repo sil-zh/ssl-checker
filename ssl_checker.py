@@ -12,7 +12,8 @@ from csv import DictWriter
 try:
     from cryptography import x509
     from cryptography.hazmat.backends import default_backend
-    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa, dsa, ec
     from json2html import *
 except ImportError:
     print('Please install required modules: pip install -r requirements.txt')
@@ -136,6 +137,25 @@ class SSLChecker:
 
         return context
 
+    def is_self_signed(self, cert):
+        """
+        Check if certificate is self-signed -> Returns True if cert is self signed, False if not
+        """
+        if cert.issuer != cert.subject:
+            return True
+
+        public_key = cert.public_key()
+        try:
+            public_key.verify(
+                cert.signature,
+                cert.tbs_certificate_bytes,
+                cert.signature_hash_algorithm
+                )
+            return False
+        except Exception:
+            return True
+
+
     def get_cert_sans(self, x509cert):
         """
         Get Subject Alt Names from Certificate using cryptography library.
@@ -202,6 +222,7 @@ class SSLChecker:
         context['cert_sans'] = self.get_cert_sans(cert)
         context['cert_exp'] = cert.not_valid_after_utc < datetime.now(timezone.utc)
         context['cert_valid'] = not context['cert_exp']
+        context['self_signed'] = self.is_self_signed(cert)
 
         # Valid from
         context['valid_from'] = cert.not_valid_before_utc.strftime('%Y-%m-%d')
@@ -242,6 +263,7 @@ class SSLChecker:
         print('\t\tValidity days: {}'.format(context[host]['validity_days']))
         print('\t\tTLS Version: {}'.format(context[host]['tls_version']))
         print('\t\tCertificate valid: {}'.format(context[host]['cert_valid']))
+        print('\t\tCertificate SelfSigned: {}'.format(context[host]['cert_valid']))
         print('\t\tCertificate S/N: {}'.format(context[host]['cert_sn']))
         print('\t\tCertificate SHA1 FP: {}'.format(context[host]['cert_sha1']))
         print('\t\tCertificate version: {}'.format(context[host]['cert_ver']))
